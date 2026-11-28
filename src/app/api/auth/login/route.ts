@@ -102,7 +102,7 @@ export async function POST(req: NextRequest) {
       if (!device) {
         return NextResponse.json(
           {
-            error: "Este dispositivo não está autorizado para esta conta. Solicite uma chave ao administrador.",
+            error: "Acesso restrito. Este dispositivo não está homologado para operar nesta conta. Solicite uma chave de autorização ao administrador!",
             code: "DEVICE_NOT_AUTHORIZED",
           },
           { status: 403 },
