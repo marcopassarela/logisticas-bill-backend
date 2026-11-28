@@ -3,12 +3,12 @@ import nodemailer from "nodemailer";
 const host = process.env.SMTP_HOST || "smtp.gmail.com";
 const port = Number(process.env.SMTP_PORT || 587);
 const user = process.env.SMTP_USER || "naoresponda.logisticasbill@gmail.com";
-const pass = process.env.SMTP_PASS || "";
+const pass = process.env.SMTP_PASSWORD || "";
 const from = process.env.SMTP_FROM || `"Logísticas Bill" <${user}>`;
 
 function getTransport() {
   if (!pass) {
-    throw new Error("SMTP_PASS não configurado. Defina a senha de app do Gmail no ambiente.");
+    throw new Error("SMTP_PASSWORD não configurado. Defina a senha de app do Gmail no ambiente.");
   }
 
   return nodemailer.createTransport({
