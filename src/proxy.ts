@@ -40,7 +40,7 @@ export async function proxy(request: NextRequest) {
 
   const detalheCarregamento = /^\/api\/carregamentos\/[^/]+$/.test(pathname);
   const action = request.method === "POST" ? "criar" : request.method === "PATCH" && !detalheCarregamento ? "editar" : request.method === "DELETE" ? "excluir" : "visualizar";
-  const permission = basePermission.replace(/\.visualizar$/, `.${action}`);
+  const permission = basePermission === "agenda.visualizar" ? basePermission : basePermission.replace(/\.visualizar$/, `.${action}`);
   const token = request.cookies.get(COOKIE_NAME)?.value;
   if (!token) return withCors(NextResponse.json({ error: "Não autorizado" }, { status: 401 }), request, requestId);
 

@@ -38,6 +38,7 @@ model User {
   auditLogs           AuditLog[]
   passwordResetTokens PasswordResetToken[]
   activationKeysTarget ActivationKey[]          @relation("ActivationKeyTargetUser")
+  agendaWeeksCreated   AgendaWeek[]              @relation("AgendaWeekCreatedBy")
   deviceAuthorizations DeviceAuthorization[]
 }
 
@@ -83,6 +84,8 @@ model Funcionario {
   carregamentosComoMotorista Carregamento[] @relation("CarregamentoMotorista")
   carregamentosComoAjudante  Carregamento[] @relation("CarregamentoAjudante")
   usuario                    User?          @relation("FuncionarioUsuario")
+  agendaRoutesAsDriver       AgendaRoute[]  @relation("AgendaRouteDriver")
+  agendaRoutesAsSecondDriver AgendaRoute[]  @relation("AgendaRouteSecondDriver")
 
   @@index([nome])
   @@index([status])
@@ -125,6 +128,7 @@ model Caminhao {
   carregamentos Carregamento[]
   agendamentos  AgendamentoCarregamento[]
   manutencoes   ManutencaoProgramada[]
+  agendaRoutes  AgendaRoute[]
 
   @@index([placa])
   @@index([status])
@@ -536,4 +540,92 @@ model ActivationRateLimit {
   updatedAt       Int
 
   @@index([blockedUntil])
+}
+
+model AgendaWeek {
+  id          String    @id @default(cuid())
+  startDate   String
+  label       String?
+  archived    Boolean   @default(false)
+  archivedAt  DateTime?
+  createdById String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  createdBy User?         @relation("AgendaWeekCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  routes    AgendaRoute[]
+
+  @@unique([startDate])
+  @@index([archived, startDate])
+  @@index([createdById])
+}
+
+model AgendaRoute {
+  id             String   @id @default(cuid())
+  weekId         String
+  date           String
+  regionCode     String
+  routeLabel     String?
+  totalSlots     Int      @default(6)
+  driverId       String?
+  secondDriverId String?
+  vehicleId      String?
+  closed         Boolean  @default(false)
+  notes          String?
+  position       Int      @default(0)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  week         AgendaWeek    @relation(fields: [weekId], references: [id], onDelete: Cascade)
+  driver       Funcionario?  @relation("AgendaRouteDriver", fields: [driverId], references: [id], onDelete: SetNull)
+  secondDriver Funcionario?  @relation("AgendaRouteSecondDriver", fields: [secondDriverId], references: [id], onDelete: SetNull)
+  vehicle      Caminhao?     @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
+  entries      AgendaEntry[]
+
+  @@index([weekId, date, position])
+  @@index([driverId])
+  @@index([secondDriverId])
+  @@index([vehicleId])
+}
+
+model AgendaEntry {
+  id                 String   @id @default(cuid())
+  routeId            String
+  serviceDescription String
+  clientName         String
+  budgetNumber       String?
+  phone              String?
+  locationLink       String?
+  noComanda          Boolean  @default(false)
+  comanda            String?
+  cooperativaNome    String?
+  pago               Boolean  @default(false)
+  status             String   @default("Normal")
+  observation        String?
+  slotsConsumed      Int      @default(0)
+  position           Int      @default(0)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  route  AgendaRoute   @relation(fields: [routeId], references: [id], onDelete: Cascade)
+  extras AgendaExtra[]
+
+  @@index([routeId, position])
+  @@index([clientName])
+  @@index([budgetNumber])
+  @@index([status])
+}
+
+model AgendaExtra {
+  id          String   @id @default(cuid())
+  entryId     String
+  description String
+  observation String?
+  status      String   @default("Normal")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  entry AgendaEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+
+  @@index([entryId])
 }

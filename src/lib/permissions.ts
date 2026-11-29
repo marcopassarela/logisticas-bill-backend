@@ -1,5 +1,5 @@
 export const PERMISSION_KEYS = [
-  "dashboard", "carregamentos", "programacoes", "rotas", "caminhoes", "funcionarios", "diarias", "faltas", "relatorios", "agendamentos", "manutencoes", "configuracoes", "usuarios", "painel",
+  "dashboard", "carregamentos", "programacoes", "rotas", "caminhoes", "funcionarios", "diarias", "faltas", "relatorios", "agendamentos", "agenda", "manutencoes", "configuracoes", "usuarios", "painel",
 ] as const;
 export type PermissionKey = (typeof PERMISSION_KEYS)[number];
 export type PermissionMap = Record<string, boolean>;
@@ -15,6 +15,15 @@ export const MODULE_ACTIONS: Record<PermissionKey, Record<string, string>> = {
   faltas: { visualizar: "Visualizar", criar: "Registrar", editar: "Editar", excluir: "Excluir" },
   relatorios: { visualizar: "Visualizar", exportar: "Exportar / imprimir" },
   agendamentos: { visualizar: "Visualizar", criar: "Cadastrar", editar: "Editar", excluir: "Excluir" },
+  agenda: {
+    visualizar: "Visualizar",
+    criar: "Criar semana, rota e cliente",
+    editar: "Editar semana, rota e cliente",
+    transferir: "Transferir clientes e rotas",
+    arquivar: "Arquivar semana",
+    excluir: "Excluir registros",
+    exportar: "Imprimir / exportar",
+  },
   manutencoes: { visualizar: "Visualizar", criar: "Cadastrar", editar: "Editar", excluir: "Excluir" },
   configuracoes: { visualizar: "Visualizar", editarPerfil: "Alterar perfil", alterarSenha: "Alterar senha" },
   usuarios: { visualizar: "Visualizar", criar: "Cadastrar usuário", editar: "Editar usuário", excluir: "Excluir usuário" },
