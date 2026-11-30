@@ -85,7 +85,7 @@ export async function POST(req: NextRequest) {
       },
       select: publicSelect,
     });
-    void publishDataChanged("usuarios");
+    await publishDataChanged("usuarios");
     return NextResponse.json({ user }, { status: 201 });
   } catch (error) {
     if (typeof error === "object" && error && "code" in error && error.code === "P2002") {
@@ -135,7 +135,7 @@ export async function PATCH(req: NextRequest) {
     if (current.role === "ADMIN" && (data.isActive === false || data.password !== undefined)) {
       await prisma.session.deleteMany({ where: { userId: data.id } });
     }
-    void publishDataChanged("usuarios");
+    await publishDataChanged("usuarios");
     return NextResponse.json({ user });
   } catch (error) {
     if (typeof error === "object" && error && "code" in error && error.code === "P2002") {
@@ -157,6 +157,6 @@ export async function DELETE(req: NextRequest) {
   if (!id || id === current.id) return NextResponse.json({ error: "Não é possível excluir o usuário atual." }, { status: 400 });
   await prisma.user.delete({ where: { id } });
   await prisma.auditLog.create({ data: { userId: current.id, action: "USUARIO_EXCLUIDO", entity: "User", entityId: id } });
-  void publishDataChanged("usuarios");
+  await publishDataChanged("usuarios");
   return NextResponse.json({ ok: true });
 }
