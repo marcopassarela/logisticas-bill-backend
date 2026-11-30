@@ -48,6 +48,11 @@ export async function POST(req: NextRequest, { params }: Context) {
       });
 
       const usedSlots = occupied._sum.slotsConsumed ?? 0;
+
+      if (target.totalSlots > 0 && usedSlots >= target.totalSlots) {
+        throw new Error("CAPACITY_FULL");
+      }
+
       if (usedSlots + source.slotsConsumed > target.totalSlots) {
         throw new Error("CAPACITY_EXCEEDED");
       }
@@ -65,6 +70,13 @@ export async function POST(req: NextRequest, { params }: Context) {
         },
         include: { extras: true },
       });
+
+      if (target.totalSlots > 0 && usedSlots + source.slotsConsumed >= target.totalSlots) {
+        await tx.agendaRoute.update({
+          where: { id: target.id },
+          data: { closed: true },
+        });
+      }
 
       const remaining = await tx.agendaEntry.findMany({
         where: { routeId: source.routeId },
@@ -106,6 +118,7 @@ export async function POST(req: NextRequest, { params }: Context) {
       TARGET_NOT_FOUND: { error: "Rota de destino não encontrada.", status: 404 },
       TARGET_ARCHIVED: { error: "A semana de destino está arquivada.", status: 409 },
       TARGET_CLOSED: { error: "A rota de destino está fechada.", status: 409 },
+      CAPACITY_FULL: { error: "A capacidade máxima da rota de destino já foi atingida.", status: 409 },
       SAME_ROUTE: { error: "O cliente já pertence a esta rota.", status: 400 },
       CAPACITY_EXCEEDED: { error: "A rota destino está fechada ou sem vagas suficientes.", status: 409 },
     };

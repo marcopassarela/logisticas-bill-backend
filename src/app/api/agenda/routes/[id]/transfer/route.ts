@@ -7,6 +7,7 @@ import { z } from "zod";
 type Context = { params: Promise<{ id: string }> };
 
 const schema = z.object({
+  targetWeekId: z.string().min(1),
   targetDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
 });
 
@@ -19,6 +20,7 @@ function isWeekdayInWeek(dateValue: string, startValue: string) {
   const date = new Date(`${dateValue}T12:00:00.000Z`);
   const start = new Date(`${startValue}T12:00:00.000Z`);
   const difference = Math.round((date.getTime() - start.getTime()) / 86400000);
+
   return difference >= 0 && difference <= 4 &&
     date.getUTCDay() >= 1 && date.getUTCDay() <= 5;
 }
@@ -33,11 +35,11 @@ export async function POST(req: NextRequest, { params }: Context) {
   try {
     const parsed = schema.safeParse(await req.json());
     if (!parsed.success) {
-      return NextResponse.json({ error: "Data de destino inválida." }, { status: 400 });
+      return NextResponse.json({ error: "Semana ou data de destino inválida." }, { status: 400 });
     }
 
     const { id } = await params;
-    const { targetDate } = parsed.data;
+    const { targetWeekId, targetDate } = parsed.data;
 
     if (!isValidDate(targetDate)) {
       return NextResponse.json({ error: "Data inválida." }, { status: 400 });
@@ -53,23 +55,33 @@ export async function POST(req: NextRequest, { params }: Context) {
       });
 
       if (!existing) throw new Error("ROUTE_NOT_FOUND");
-      if (existing.week.archived) throw new Error("WEEK_ARCHIVED");
-      if (!isWeekdayInWeek(targetDate, existing.week.startDate)) {
-        throw new Error("INVALID_WEEK_DATE");
+      if (existing.week.archived) throw new Error("SOURCE_WEEK_ARCHIVED");
+
+      const targetWeek = await tx.agendaWeek.findUnique({
+        where: { id: targetWeekId },
+        select: { id: true, startDate: true, archived: true },
+      });
+
+      if (!targetWeek) throw new Error("TARGET_WEEK_NOT_FOUND");
+      if (targetWeek.archived) throw new Error("TARGET_WEEK_ARCHIVED");
+
+      if (!isWeekdayInWeek(targetDate, targetWeek.startDate)) {
+        throw new Error("INVALID_TARGET_DATE");
       }
-      if (targetDate === existing.date) throw new Error("SAME_DATE");
+
+      if (targetWeek.id === existing.weekId && targetDate === existing.date) {
+        throw new Error("SAME_DESTINATION");
+      }
 
       const lastPosition = await tx.agendaRoute.aggregate({
-        where: {
-          weekId: existing.weekId,
-          date: targetDate,
-        },
+        where: { weekId: targetWeek.id, date: targetDate },
         _max: { position: true },
       });
 
       const updated = await tx.agendaRoute.update({
         where: { id },
         data: {
+          weekId: targetWeek.id,
           date: targetDate,
           position: (lastPosition._max.position ?? -1) + 1,
         },
@@ -91,7 +103,8 @@ export async function POST(req: NextRequest, { params }: Context) {
           entity: "AgendaRoute",
           entityId: id,
           details: {
-            weekId: existing.weekId,
+            sourceWeekId: existing.weekId,
+            targetWeekId: targetWeek.id,
             sourceDate: existing.date,
             targetDate,
             entriesCount: existing._count.entries,
@@ -107,9 +120,11 @@ export async function POST(req: NextRequest, { params }: Context) {
   } catch (error) {
     const messages: Record<string, { error: string; status: number }> = {
       ROUTE_NOT_FOUND: { error: "Rota não encontrada.", status: 404 },
-      WEEK_ARCHIVED: { error: "Não é possível transferir rotas de uma semana arquivada.", status: 409 },
-      INVALID_WEEK_DATE: { error: "A data de destino precisa estar entre segunda e sexta-feira da semana selecionada.", status: 400 },
-      SAME_DATE: { error: "A rota já está nesse dia.", status: 400 },
+      SOURCE_WEEK_ARCHIVED: { error: "Não é possível transferir rotas de uma semana arquivada.", status: 409 },
+      TARGET_WEEK_NOT_FOUND: { error: "A semana de destino não foi encontrada.", status: 404 },
+      TARGET_WEEK_ARCHIVED: { error: "Não é possível transferir uma rota para uma semana arquivada.", status: 409 },
+      INVALID_TARGET_DATE: { error: "A data precisa estar entre segunda e sexta-feira da semana de destino.", status: 400 },
+      SAME_DESTINATION: { error: "A rota já está nessa semana e nesse dia.", status: 400 },
     };
 
     const known = error instanceof Error ? messages[error.message] : undefined;

@@ -110,6 +110,14 @@ export async function PATCH(req: NextRequest, { params }: Context) {
     }
 
     const updated = await prisma.$transaction(async (tx) => {
+      const occupiedNow = await tx.agendaEntry.aggregate({
+        where: { routeId: id },
+        _sum: { slotsConsumed: true },
+      });
+      const usedSlotsNow = occupiedNow._sum.slotsConsumed ?? 0;
+      const finalCapacity = data.totalSlots ?? existing.totalSlots;
+      const reachedCapacity = finalCapacity > 0 && usedSlotsNow >= finalCapacity;
+
       const route = await tx.agendaRoute.update({
         where: { id },
         data: {
@@ -120,7 +128,11 @@ export async function PATCH(req: NextRequest, { params }: Context) {
           ...(data.driverId !== undefined ? { driverId: data.driverId } : {}),
           ...(data.secondDriverId !== undefined ? { secondDriverId: data.secondDriverId } : {}),
           ...(data.vehicleId !== undefined ? { vehicleId: data.vehicleId } : {}),
-          ...(data.closed !== undefined ? { closed: data.closed } : {}),
+          closed: reachedCapacity
+            ? true
+            : data.closed !== undefined
+              ? data.closed
+              : existing.closed,
           ...(data.notes !== undefined ? { notes: data.notes || null } : {}),
         },
         include: {

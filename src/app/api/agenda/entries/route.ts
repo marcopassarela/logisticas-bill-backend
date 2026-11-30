@@ -62,6 +62,10 @@ export async function POST(req: NextRequest) {
 
       const usedSlots = occupied._sum.slotsConsumed ?? 0;
 
+      if (route.totalSlots > 0 && usedSlots >= route.totalSlots) {
+        throw new Error("CAPACITY_FULL");
+      }
+
       if (usedSlots + slotsConsumed > route.totalSlots) {
         throw new Error("CAPACITY_EXCEEDED");
       }
@@ -91,6 +95,13 @@ export async function POST(req: NextRequest) {
         include: { extras: true },
       });
 
+      if (route.totalSlots > 0 && usedSlots + slotsConsumed >= route.totalSlots) {
+        await tx.agendaRoute.update({
+          where: { id: route.id },
+          data: { closed: true },
+        });
+      }
+
       await tx.auditLog.create({
         data: {
           userId: user.id,
@@ -116,6 +127,7 @@ export async function POST(req: NextRequest) {
       ROUTE_NOT_FOUND: { error: "Rota não encontrada.", status: 404 },
       WEEK_ARCHIVED: { error: "Não é possível cadastrar clientes em uma semana arquivada.", status: 409 },
       ROUTE_CLOSED: { error: "Esta rota está fechada.", status: 409 },
+      CAPACITY_FULL: { error: "A capacidade máxima desta rota já foi atingida.", status: 409 },
       CAPACITY_EXCEEDED: { error: "A quantidade de vagas disponíveis é insuficiente para este cliente.", status: 409 },
     };
 

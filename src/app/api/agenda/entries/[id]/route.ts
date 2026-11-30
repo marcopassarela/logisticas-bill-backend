@@ -91,6 +91,19 @@ export async function PATCH(req: NextRequest, { params }: Context) {
         include: { extras: true },
       });
 
+      const finalOccupied = await tx.agendaEntry.aggregate({
+        where: { routeId: existing.routeId },
+        _sum: { slotsConsumed: true },
+      });
+      const finalUsedSlots = finalOccupied._sum.slotsConsumed ?? 0;
+
+      if (existing.route.totalSlots > 0 && finalUsedSlots >= existing.route.totalSlots) {
+        await tx.agendaRoute.update({
+          where: { id: existing.routeId },
+          data: { closed: true },
+        });
+      }
+
       await tx.auditLog.create({
         data: {
           userId: user.id,
