@@ -35,16 +35,24 @@ async function publish(event: string, data: Record<string, unknown>) {
   }
 }
 
+// Publica em segundo plano: a resposta HTTP não espera o Ably.
+// O Render é um servidor contínuo, então a publicação termina normalmente
+// depois que a resposta já foi enviada. Erros são tratados dentro de publish().
+function publishInBackground(event: string, data: Record<string, unknown>): Promise<void> {
+  void publish(event, data);
+  return Promise.resolve();
+}
+
 export function publishDataChanged(...modules: string[]) {
-  return publish("data:changed", { modules });
+  return publishInBackground("data:changed", { modules });
 }
 
 export function publishDeviceRevoked(userId: string) {
-  return publish("auth:device-revoked", { userId });
+  return publishInBackground("auth:device-revoked", { userId });
 }
 
 export function publishAuthInvalidated() {
-  return publish("auth:invalidate", {
+  return publishInBackground("auth:invalidate", {
     reason: "password_changed",
   });
 }

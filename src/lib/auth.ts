@@ -1,6 +1,8 @@
 import * as argon2 from "argon2";
 import { SignJWT, jwtVerify } from "jose";
 import { cookies } from "next/headers";
+import type { Prisma, Role } from "@prisma/client";
+import { clearSessionCache, getCachedSession, setCachedSession } from "./session-cache";
 
 // The frontend uses the Render backend when BACKEND_API_URL is configured.
 // Prisma is loaded on demand to avoid opening Aiven/PostgreSQL on Vercel.
@@ -183,6 +185,7 @@ export async function destroySession() {
         const prisma = await getLocalPrisma();
         const session = await prisma.session.findUnique({ where: { token: sid }, select: { userId: true } });
         await prisma.session.deleteMany({ where: { token: sid } });
+        clearSessionCache(sid);
         if (session?.userId) await prisma.user.update({ where: { id: session.userId }, data: { lastLogoutAt: new Date(), lastSeenAt: new Date() } });
       }
     } catch {
@@ -191,6 +194,21 @@ export async function destroySession() {
   }
   cookieStore.delete(COOKIE_NAME);
 }
+
+type SessionUser = {
+  id: string;
+  username: string;
+  name: string;
+  role: Role;
+  cargoUsuario: string | null;
+  funcionarioId: string | null;
+  theme: string;
+  isActive: boolean;
+  permissions: Prisma.JsonValue | null;
+  lastSeenAt: Date | null;
+  lastLoginAt: Date | null;
+  lastLogoutAt: Date | null;
+};
 
 export async function getCurrentUser() {
   const cookieStore = await cookies();
@@ -202,6 +220,11 @@ export async function getCurrentUser() {
     const { payload } = await jwtVerify(jwt, JWT_SECRET);
     const userId = payload.sub as string;
     const sid = payload.sid as string;
+
+    // Caminho rápido: sessão já validada há poucos segundos (sem ir ao Turso).
+    const cached = getCachedSession<SessionUser>(sid);
+    if (cached && cached.id === userId) return cached;
+
     const prisma = await getLocalPrisma();
 
     const session = await prisma.session.findUnique({
@@ -255,6 +278,7 @@ export async function getCurrentUser() {
       }
     }
 
+    setCachedSession(sid, session.user, session.expiresAt);
     return session.user;
   } catch {
     return null;

@@ -36,7 +36,7 @@ export const PERMISSION_LABELS: Record<PermissionKey, string> = Object.fromEntri
 
 export function permissionId(module: PermissionKey, action = "visualizar") { return `${module}.${action}`; }
 
-export function normalizePermissions(value: unknown): PermissionMap {
+
   if (!value || typeof value !== "object" || Array.isArray(value)) return {};
   const input = value as Record<string, unknown>;
   const output: PermissionMap = {};
