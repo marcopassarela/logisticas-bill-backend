@@ -66,7 +66,7 @@ export async function POST(req: NextRequest) {
         throw new Error("CAPACITY_FULL");
       }
 
-      if (usedSlots + slotsConsumed > route.totalSlots) {
+      if (route.totalSlots > 0 && usedSlots + slotsConsumed > route.totalSlots) {
         throw new Error("CAPACITY_EXCEEDED");
       }
 
@@ -95,12 +95,6 @@ export async function POST(req: NextRequest) {
         include: { extras: true },
       });
 
-      if (route.totalSlots > 0 && usedSlots + slotsConsumed >= route.totalSlots) {
-        await tx.agendaRoute.update({
-          where: { id: route.id },
-          data: { closed: true },
-        });
-      }
 
       await tx.auditLog.create({
         data: {

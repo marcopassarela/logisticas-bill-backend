@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getCurrentUser } from "@/lib/auth";
+import { verifyAdminPassword } from "@/lib/auth";
 import { requirePermission } from "@/lib/authorization";
 import { publishDataChanged } from "@/lib/realtime";
 import { z } from "zod";
@@ -17,6 +17,10 @@ const updateSchema = z.object({
   vehicleId: z.string().min(1).nullable().optional(),
   closed: z.boolean().optional(),
   notes: z.string().trim().max(2000).nullable().optional(),
+});
+
+const deleteSchema = z.object({
+  password: z.string().min(1),
 });
 
 function isValidDate(value: string) {
@@ -65,7 +69,7 @@ export async function PATCH(req: NextRequest, { params }: Context) {
 
       const usedSlots = occupied._sum.slotsConsumed ?? 0;
 
-      if (data.totalSlots < usedSlots) {
+      if (data.totalSlots > 0 && data.totalSlots < usedSlots) {
         return NextResponse.json(
           { error: `A rota já possui ${usedSlots} vagas ocupadas. A capacidade não pode ser menor que essa quantidade.` },
           { status: 409 }
@@ -110,13 +114,6 @@ export async function PATCH(req: NextRequest, { params }: Context) {
     }
 
     const updated = await prisma.$transaction(async (tx) => {
-      const occupiedNow = await tx.agendaEntry.aggregate({
-        where: { routeId: id },
-        _sum: { slotsConsumed: true },
-      });
-      const usedSlotsNow = occupiedNow._sum.slotsConsumed ?? 0;
-      const finalCapacity = data.totalSlots ?? existing.totalSlots;
-      const reachedCapacity = finalCapacity > 0 && usedSlotsNow >= finalCapacity;
 
       const route = await tx.agendaRoute.update({
         where: { id },
@@ -128,11 +125,7 @@ export async function PATCH(req: NextRequest, { params }: Context) {
           ...(data.driverId !== undefined ? { driverId: data.driverId } : {}),
           ...(data.secondDriverId !== undefined ? { secondDriverId: data.secondDriverId } : {}),
           ...(data.vehicleId !== undefined ? { vehicleId: data.vehicleId } : {}),
-          closed: reachedCapacity
-            ? true
-            : data.closed !== undefined
-              ? data.closed
-              : existing.closed,
+          ...(data.closed !== undefined ? { closed: data.closed } : {}),
           ...(data.notes !== undefined ? { notes: data.notes || null } : {}),
         },
         include: {
@@ -164,12 +157,22 @@ export async function PATCH(req: NextRequest, { params }: Context) {
   }
 }
 
-export async function DELETE(_req: NextRequest, { params }: Context) {
+export async function DELETE(req: NextRequest, { params }: Context) {
   const { user, response } = await requirePermission("agenda.excluir");
   if (response) return response;
   if (!user) return NextResponse.json({ error: "Não autorizado." }, { status: 401 });
 
   try {
+    const parsed = deleteSchema.safeParse(await req.json());
+    if (!parsed.success) {
+      return NextResponse.json({ error: "Informe a senha de administrador." }, { status: 400 });
+    }
+
+    const validPassword = await verifyAdminPassword(parsed.data.password);
+    if (!validPassword) {
+      return NextResponse.json({ error: "Senha de administrador incorreta." }, { status: 403 });
+    }
+
     const { id } = await params;
     const existing = await prisma.agendaRoute.findUnique({
       where: { id },
@@ -185,12 +188,6 @@ export async function DELETE(_req: NextRequest, { params }: Context) {
     if (existing.week.archived) {
       return NextResponse.json({ error: "A semana está arquivada." }, { status: 409 });
     }
-    if (existing._count.entries > 0) {
-      return NextResponse.json(
-        { error: "Esta rota possui clientes cadastrados. Transfira ou remova os clientes antes de excluí-la." },
-        { status: 409 }
-      );
-    }
 
     await prisma.$transaction(async (tx) => {
       await tx.agendaRoute.delete({ where: { id } });
@@ -205,6 +202,7 @@ export async function DELETE(_req: NextRequest, { params }: Context) {
             date: existing.date,
             regionCode: existing.regionCode,
             routeLabel: existing.routeLabel,
+            entriesDeleted: existing._count.entries,
           },
         },
       });

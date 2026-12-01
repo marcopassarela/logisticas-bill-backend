@@ -67,7 +67,7 @@ export async function PATCH(req: NextRequest, { params }: Context) {
 
         const usedByOthers = occupied._sum.slotsConsumed ?? 0;
 
-        if (usedByOthers + slotsConsumed > existing.route.totalSlots) {
+        if (existing.route.totalSlots > 0 && usedByOthers + slotsConsumed > existing.route.totalSlots) {
           throw new Error("CAPACITY_EXCEEDED");
         }
       }
@@ -91,18 +91,6 @@ export async function PATCH(req: NextRequest, { params }: Context) {
         include: { extras: true },
       });
 
-      const finalOccupied = await tx.agendaEntry.aggregate({
-        where: { routeId: existing.routeId },
-        _sum: { slotsConsumed: true },
-      });
-      const finalUsedSlots = finalOccupied._sum.slotsConsumed ?? 0;
-
-      if (existing.route.totalSlots > 0 && finalUsedSlots >= existing.route.totalSlots) {
-        await tx.agendaRoute.update({
-          where: { id: existing.routeId },
-          data: { closed: true },
-        });
-      }
 
       await tx.auditLog.create({
         data: {

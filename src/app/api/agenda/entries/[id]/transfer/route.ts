@@ -53,7 +53,7 @@ export async function POST(req: NextRequest, { params }: Context) {
         throw new Error("CAPACITY_FULL");
       }
 
-      if (usedSlots + source.slotsConsumed > target.totalSlots) {
+      if (target.totalSlots > 0 && usedSlots + source.slotsConsumed > target.totalSlots) {
         throw new Error("CAPACITY_EXCEEDED");
       }
 
@@ -71,12 +71,6 @@ export async function POST(req: NextRequest, { params }: Context) {
         include: { extras: true },
       });
 
-      if (target.totalSlots > 0 && usedSlots + source.slotsConsumed >= target.totalSlots) {
-        await tx.agendaRoute.update({
-          where: { id: target.id },
-          data: { closed: true },
-        });
-      }
 
       const remaining = await tx.agendaEntry.findMany({
         where: { routeId: source.routeId },
