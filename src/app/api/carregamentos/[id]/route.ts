@@ -292,7 +292,7 @@ export async function PATCH(
             carregamentoId: id,
             statusItem: "CARREGADO",
           },
-          select: { peso: true },
+          select: { quantidade: true, peso: true },
         }),
         prisma.caminhao.findUnique({
           where: { id: atual.caminhaoId },
@@ -301,7 +301,7 @@ export async function PATCH(
       ]);
 
       const pesoCarregado = itens.reduce(
-        (total, itemAtual) => total + Number(itemAtual.peso),
+        (total, itemAtual) => total + Number(itemAtual.quantidade) * Number(itemAtual.peso),
         0
       );
 
@@ -456,7 +456,7 @@ export async function PATCH(
     }
 
     const pesoTotal = data.itens.reduce(
-      (total, item) => total + item.peso,
+      (total, item) => total + Number(item.quantidade) * Number(item.peso),
       0
     );
 

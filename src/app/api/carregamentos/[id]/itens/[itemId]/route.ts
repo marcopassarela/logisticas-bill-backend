@@ -43,6 +43,7 @@ export async function DELETE(
         where: { id: itemId, carregamentoId: id },
         select: {
           id: true,
+          quantidade: true,
           peso: true,
           descricaoLivre: true,
           notaFiscalPath: true,
@@ -63,7 +64,7 @@ export async function DELETE(
 
       await tx.carregamento.update({
         where: { id },
-        data: { pesoTotal: { decrement: item.peso } },
+        data: { pesoTotal: { decrement: Number(item.quantidade) * Number(item.peso) } },
       });
 
       await tx.auditLog.create({
