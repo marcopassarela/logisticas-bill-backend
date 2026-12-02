@@ -98,6 +98,13 @@ export async function POST(request: NextRequest) {
         });
       }
 
+      // A nova chave passa a representar a autorização atual do dispositivo.
+      // A chave anterior permanece consumida no histórico, mas perde o vínculo.
+      await tx.activationKey.updateMany({
+        where: { deviceAuthorizationId: device.id },
+        data: { deviceAuthorizationId: null },
+      });
+
       const consumed = await tx.activationKey.updateMany({
         where: {
           id: key.id,
