@@ -61,8 +61,6 @@ export async function GET(req: NextRequest) {
   if (caminhaoId) where.caminhaoId = caminhaoId;
   if (user.role !== "ADMIN" && user.role !== "MANAGER") {
     where.motoristaId = user.funcionarioId || "__sem_motorista__";
-    const dataAtual = (where.data || {}) as Record<string, Date>;
-    where.data = { ...dataAtual, lte: new Date() };
   }
 
   const list = await prisma.carregamento.findMany({
@@ -104,7 +102,20 @@ export async function GET(req: NextRequest) {
     take: 100,
   });
 
-  return NextResponse.json(list);
+  const isGestor = user.role === "ADMIN" || user.role === "MANAGER";
+  const agora = new Date();
+
+  const resposta = isGestor
+    ? list
+    : list.map((carregamento) =>
+        carregamento.data > agora
+          ? { id: carregamento.id, data: carregamento.data }
+          : carregamento
+      );
+
+  return NextResponse.json(resposta, {
+    headers: { "Cache-Control": "no-store" },
+  });
 }
 
 export async function POST(req: NextRequest) {
