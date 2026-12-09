@@ -103,10 +103,16 @@ export async function DELETE(
     return NextResponse.json({ error: "Caminho da assinatura inválido." }, { status: 400 });
   }
 
-  await Promise.all([
+  const exclusoes = await Promise.allSettled([
     item.entregaFotoPath ? del(item.entregaFotoPath) : Promise.resolve(),
     item.entregaAssinaturaPath ? del(item.entregaAssinaturaPath) : Promise.resolve(),
   ]);
+
+  for (const resultado of exclusoes) {
+    if (resultado.status === "rejected") {
+      console.error("[entregas] Falha ao remover arquivo do comprovante:", resultado.reason);
+    }
+  }
 
   // Mantém o CarregamentoItem e os dados comerciais do cliente.
   // Remove somente os dados da confirmação da entrega.
