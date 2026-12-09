@@ -188,6 +188,7 @@ model CarregamentoItem {
   statusItem           StatusItemCarregamento @default(PENDENTE)
   entregue                  Boolean   @default(false)
   entregaFotoPath           String?
+  entregaAssinaturaPath     String?
   entregaFotoNome           String?
   entregaFotoCriadaEm       DateTime?
   entregueEm                DateTime?

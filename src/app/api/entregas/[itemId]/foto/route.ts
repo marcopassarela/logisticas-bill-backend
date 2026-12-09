@@ -11,6 +11,7 @@ async function obterItem(itemId: string) {
     select: {
       id: true,
       entregaFotoPath: true,
+      entregaAssinaturaPath: true,
       entregaFotoNome: true,
       carregamento: {
         select: { id: true, motoristaId: true, data: true },
@@ -111,21 +112,25 @@ export async function DELETE(
     return NextResponse.json({ error: "Você não tem acesso a esta entrega." }, { status: 403 });
   }
 
-  if (item.entregaFotoPath) {
-    const prefix = `comprovantes-entrega/${item.carregamento.id}/${itemId}/`;
+  const prefix = `comprovantes-entrega/${item.carregamento.id}/${itemId}/`;
 
-    if (!item.entregaFotoPath.startsWith(prefix)) {
+  for (const caminho of [item.entregaFotoPath, item.entregaAssinaturaPath]) {
+    if (caminho && !caminho.startsWith(prefix)) {
       return NextResponse.json({ error: "Caminho do comprovante inválido." }, { status: 400 });
     }
-
-    await del(item.entregaFotoPath);
   }
+
+  await Promise.all([
+    item.entregaFotoPath ? del(item.entregaFotoPath) : Promise.resolve(),
+    item.entregaAssinaturaPath ? del(item.entregaAssinaturaPath) : Promise.resolve(),
+  ]);
 
   await prisma.carregamentoItem.update({
     where: { id: itemId },
     data: {
       entregue: false,
       entregaFotoPath: null,
+      entregaAssinaturaPath: null,
       entregaFotoNome: null,
       entregaFotoCriadaEm: null,
       entregueEm: null,

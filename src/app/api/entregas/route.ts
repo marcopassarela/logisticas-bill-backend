@@ -35,6 +35,7 @@ export async function GET(_req: NextRequest) {
       statusItem: true,
       entregue: true,
       entregaFotoPath: true,
+      entregaAssinaturaPath: true,
       entregaFotoNome: true,
       entregaFotoCriadaEm: true,
       entregueEm: true,

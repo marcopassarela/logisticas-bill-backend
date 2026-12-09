@@ -1,4 +1,4 @@
-﻿import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { timingSafeEqual } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { publishDataChanged } from "@/lib/realtime";
@@ -52,6 +52,7 @@ export async function GET(req: NextRequest) {
       id: true,
       carregamentoId: true,
       entregaFotoPath: true,
+      entregaAssinaturaPath: true,
     },
   });
 
@@ -75,9 +76,18 @@ export async function GET(req: NextRequest) {
       continue;
     }
 
+    if (item.entregaAssinaturaPath && !item.entregaAssinaturaPath.startsWith(prefixo)) {
+      ignorados++;
+      erros.push(`${item.id}: caminho da assinatura fora do prefixo permitido`);
+      continue;
+    }
+
     try {
-      // Remove exclusivamente a fotografia do comprovante.
-      await del(path);
+      // Remove a fotografia e a assinatura do comprovante.
+      await Promise.all([
+        del(path),
+        item.entregaAssinaturaPath ? del(item.entregaAssinaturaPath) : Promise.resolve(),
+      ]);
 
       // Preserva a conclusão, data, observação e responsável.
       // Limpa somente os dados da fotografia.
@@ -91,6 +101,7 @@ export async function GET(req: NextRequest) {
           entregaFotoPath: null,
           entregaFotoNome: null,
           entregaFotoCriadaEm: null,
+          entregaAssinaturaPath: null,
         },
       });
 

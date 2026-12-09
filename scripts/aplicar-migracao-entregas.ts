@@ -1,8 +1,9 @@
-﻿import "dotenv/config";
+import "dotenv/config";
 import { createClient } from "@libsql/client";
 
 const colunas = [
   ["entregaFotoPath", "TEXT"],
+  ["entregaAssinaturaPath", "TEXT"],
   ["entregaFotoNome", "TEXT"],
   ["entregaFotoCriadaEm", "DATETIME"],
   ["entregueEm", "DATETIME"],

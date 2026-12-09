@@ -11,6 +11,7 @@ async function carregarItem(itemId: string) {
     select: {
       id: true,
       entregaFotoPath: true,
+      entregaAssinaturaPath: true,
       carregamento: {
         select: { id: true, motoristaId: true, data: true },
       },
@@ -92,15 +93,20 @@ export async function DELETE(
     return NextResponse.json({ error: "Você não tem acesso a esta entrega." }, { status: 403 });
   }
 
-  if (item.entregaFotoPath) {
-    const prefix = `comprovantes-entrega/${item.carregamento.id}/${itemId}/`;
+  const prefix = `comprovantes-entrega/${item.carregamento.id}/${itemId}/`;
 
-    if (!item.entregaFotoPath.startsWith(prefix)) {
-      return NextResponse.json({ error: "Caminho do comprovante inválido." }, { status: 400 });
-    }
-
-    await del(item.entregaFotoPath);
+  if (item.entregaFotoPath && !item.entregaFotoPath.startsWith(prefix)) {
+    return NextResponse.json({ error: "Caminho do comprovante inválido." }, { status: 400 });
   }
+
+  if (item.entregaAssinaturaPath && !item.entregaAssinaturaPath.startsWith(prefix)) {
+    return NextResponse.json({ error: "Caminho da assinatura inválido." }, { status: 400 });
+  }
+
+  await Promise.all([
+    item.entregaFotoPath ? del(item.entregaFotoPath) : Promise.resolve(),
+    item.entregaAssinaturaPath ? del(item.entregaAssinaturaPath) : Promise.resolve(),
+  ]);
 
   // Mantém o CarregamentoItem e os dados comerciais do cliente.
   // Remove somente os dados da confirmação da entrega.
@@ -109,6 +115,7 @@ export async function DELETE(
     data: {
       entregue: false,
       entregaFotoPath: null,
+      entregaAssinaturaPath: null,
       entregaFotoNome: null,
       entregaFotoCriadaEm: null,
       entregueEm: null,
