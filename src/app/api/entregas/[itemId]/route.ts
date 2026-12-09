@@ -1,6 +1,6 @@
 ﻿import { after, NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentUser, verifyAdminPassword } from "@/lib/auth";
 import { canAccess } from "@/lib/permissions";
 import { publishDataChanged } from "@/lib/realtime";
 import { del } from "@vercel/blob";
@@ -69,7 +69,7 @@ export async function PATCH(
 }
 
 export async function DELETE(
-  _req: NextRequest,
+  req: NextRequest,
   { params }: { params: Promise<{ itemId: string }> }
 ) {
   const user = await getCurrentUser();
@@ -80,6 +80,18 @@ export async function DELETE(
 
   if (!canAccess(user.role, user.permissions, "carregamentos.marcarEntregue")) {
     return NextResponse.json({ error: "Sem permissão para excluir a confirmação." }, { status: 403 });
+  }
+
+  const body = await req.json().catch(() => null);
+
+  if (!body || typeof body.adminPassword !== "string" || !body.adminPassword.trim()) {
+    return NextResponse.json({ error: "Informe a senha de administrador." }, { status: 400 });
+  }
+
+  const senhaValida = await verifyAdminPassword(body.adminPassword);
+
+  if (!senhaValida) {
+    return NextResponse.json({ error: "Senha de administrador incorreta." }, { status: 403 });
   }
 
   const { itemId } = await params;
