@@ -58,7 +58,37 @@ export async function createSession(
     prisma.user.update({ where: { id: userId }, data: { lastSeenAt: new Date(), lastLoginAt: new Date() } }),
   ]);
 
-  const jwt = await new SignJWT({ sub: userId, sid: token, permissions, role })
+  const [account, privacyEvent, termsEvent] = await Promise.all([
+    prisma.user.findUnique({
+      where: { id: userId },
+      select: { birthDate: true },
+    }),
+    prisma.privacyConsentEvent.findFirst({
+      where: { userId, type: "PRIVACY" },
+      orderBy: { createdAt: "desc" },
+      select: { action: true, version: true },
+    }),
+    prisma.privacyConsentEvent.findFirst({
+      where: { userId, type: "TERMS" },
+      orderBy: { createdAt: "desc" },
+      select: { action: true, version: true },
+    }),
+  ]);
+
+  const privacySetupComplete =
+    !!account?.birthDate &&
+    privacyEvent?.action === "ACKNOWLEDGED" &&
+    privacyEvent.version === "2.0" &&
+    termsEvent?.action === "ACCEPTED_EXPLICITLY" &&
+    termsEvent.version === "2.0";
+
+  const jwt = await new SignJWT({
+    sub: userId,
+    sid: token,
+    permissions,
+    role,
+    privacySetupComplete,
+  })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
     .setExpirationTime(`${SESSION_DAYS}d`)
@@ -154,6 +184,7 @@ export async function refreshSessionPermissions(user: {
       sid,
       permissions: session.user.permissions,
       role: session.user.role,
+      privacySetupComplete: payload.privacySetupComplete === true,
     })
       .setProtectedHeader({ alg: "HS256" })
       .setIssuedAt()
@@ -174,6 +205,123 @@ export async function refreshSessionPermissions(user: {
   }
 }
 
+export async function completePrivacySetup(userId: string) {
+  const cookieStore = await cookies();
+  const token = cookieStore.get(COOKIE_NAME)?.value;
+
+  if (!token) return false;
+
+  try {
+    const { payload } = await jwtVerify(token, JWT_SECRET, {
+      algorithms: ["HS256"],
+    });
+
+    const sid = typeof payload.sid === "string" ? payload.sid : "";
+    const exp = typeof payload.exp === "number" ? payload.exp : 0;
+
+    if (
+      payload.sub !== userId ||
+      !sid ||
+      !exp ||
+      exp * 1000 <= Date.now()
+    ) {
+      return false;
+    }
+
+    const prisma = await getLocalPrisma();
+
+    const session = await prisma.session.findUnique({
+      where: { token: sid },
+      include: {
+        user: {
+          select: {
+            id: true,
+            isActive: true,
+            birthDate: true,
+            role: true,
+            permissions: true,
+          },
+        },
+        deviceAuthorization: {
+          select: {
+            id: true,
+            userId: true,
+            revokedAt: true,
+          },
+        },
+      },
+    });
+
+    if (
+      !session ||
+      !session.user ||
+      session.userId !== userId ||
+      !session.user.isActive ||
+      !session.user.birthDate ||
+      session.expiresAt <= new Date()
+    ) {
+      return false;
+    }
+
+    if (session.user.role !== "ADMIN") {
+      const device = session.deviceAuthorization;
+
+      if (
+        !device ||
+        device.userId !== userId ||
+        device.revokedAt !== null
+      ) {
+        return false;
+      }
+    }
+
+    const [privacyEvent, termsEvent] = await Promise.all([
+      prisma.privacyConsentEvent.findFirst({
+        where: { userId, type: "PRIVACY" },
+        orderBy: { createdAt: "desc" },
+        select: { action: true, version: true },
+      }),
+      prisma.privacyConsentEvent.findFirst({
+        where: { userId, type: "TERMS" },
+        orderBy: { createdAt: "desc" },
+        select: { action: true, version: true },
+      }),
+    ]);
+
+    if (
+      privacyEvent?.action !== "ACKNOWLEDGED" ||
+      privacyEvent.version !== "2.0" ||
+      termsEvent?.action !== "ACCEPTED_EXPLICITLY" ||
+      termsEvent.version !== "2.0"
+    ) {
+      return false;
+    }
+
+    const updatedJwt = await new SignJWT({
+      sub: userId,
+      sid,
+      permissions: session.user.permissions,
+      role: session.user.role,
+      privacySetupComplete: true,
+    })
+      .setProtectedHeader({ alg: "HS256" })
+      .setIssuedAt()
+      .setExpirationTime(exp)
+      .sign(JWT_SECRET);
+
+    cookieStore.set(COOKIE_NAME, updatedJwt, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      path: "/",
+      expires: new Date(exp * 1000),
+    });
+
+    return true;
+  } catch {
+    return false;
+  }
+}
 export async function destroySession() {
   const cookieStore = await cookies();
   const jwt = cookieStore.get(COOKIE_NAME)?.value;

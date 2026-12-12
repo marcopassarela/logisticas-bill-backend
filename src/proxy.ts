@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { jwtVerify } from "jose";
-import { canAccess, firstAllowedPath, permissionFromPath } from "@/lib/permissions";
+import { canAccess, permissionFromPath } from "@/lib/permissions";
 
 const COOKIE_NAME = "lb_session";
 
@@ -22,8 +22,23 @@ function withCors(response: NextResponse, request: NextRequest, requestId: strin
   return response;
 }
 
+function jsonError(
+  request: NextRequest,
+  requestId: string,
+  message: string,
+  status: number,
+  code?: string,
+) {
+  return withCors(
+    NextResponse.json({ error: message, ...(code ? { code } : {}) }, { status }),
+    request,
+    requestId,
+  );
+}
+
 export async function proxy(request: NextRequest) {
   const requestId = request.headers.get("x-request-id") || crypto.randomUUID();
+
   if (request.method === "OPTIONS") {
     const response = withCors(new NextResponse(null, { status: 204 }), request, requestId);
     response.headers.set("Access-Control-Allow-Methods", "GET,POST,PATCH,PUT,DELETE,OPTIONS");
@@ -32,29 +47,108 @@ export async function proxy(request: NextRequest) {
   }
 
   const pathname = request.nextUrl.pathname;
-  const basePermission = permissionFromPath(pathname.replace(/^\/api\//, "/"));
-  const publicEndpoint = pathname === "/api/health" || pathname === "/api/health/database" || pathname === "/api/auth/login" || pathname === "/api/auth/logout" || pathname === "/api/auth/heartbeat" || pathname === "/api/devices/challenges" || pathname === "/api/devices/activate";
-  if (!basePermission || publicEndpoint || pathname === "/api/users") {
+  const method = request.method;
+
+  const publicRoutes: Record<string, string[]> = {
+    "/api/health": ["GET"],
+    "/api/health/database": ["GET"],
+    "/api/auth/login": ["POST"],
+    "/api/auth/logout": ["POST"],
+    "/api/auth/forgot-password": ["POST"],
+    "/api/auth/reset-password": ["GET", "POST"],
+    "/api/devices/challenges": ["POST"],
+    "/api/devices/activate": ["POST"],
+  };
+
+  if (publicRoutes[pathname]?.includes(method)) {
     return withCors(NextResponse.next(), request, requestId);
   }
 
-  const detalheCarregamento = /^\/api\/carregamentos\/[^/]+$/.test(pathname);
-  const action = request.method === "POST" ? "criar" : request.method === "PATCH" && !detalheCarregamento ? "editar" : request.method === "DELETE" ? "excluir" : "visualizar";
-  const permission = basePermission === "agenda.visualizar" ? basePermission : basePermission.replace(/\.visualizar$/, `.${action}`);
+  // Cada handler cron deve validar CRON_SECRET no Authorization Bearer.
+  if (pathname.startsWith("/api/cron/")) {
+    return withCors(NextResponse.next(), request, requestId);
+  }
+
   const token = request.cookies.get(COOKIE_NAME)?.value;
-  if (!token) return withCors(NextResponse.json({ error: "Não autorizado" }, { status: 401 }), request, requestId);
+
+  if (!token) {
+    return jsonError(request, requestId, "Não autorizado", 401);
+  }
 
   try {
     const secret = process.env.JWT_SECRET;
     if (!secret) throw new Error("JWT_SECRET não configurado");
-    const { payload } = await jwtVerify(token, new TextEncoder().encode(secret), { algorithms: ["HS256"] });
-    const role = String(payload.role || "USER");
-    if (!canAccess(role, payload.permissions, permission)) {
-      return withCors(NextResponse.json({ error: "Você não tem permissão para acessar este recurso." }, { status: 403 }), request, requestId);
+
+    const { payload } = await jwtVerify(
+      token,
+      new TextEncoder().encode(secret),
+      { algorithms: ["HS256"] },
+    );
+
+    const profileRoute =
+      pathname === "/api/auth/profile" && method === "GET";
+
+    const regularizationRoute =
+      pathname === "/api/auth/regularization" && method === "POST";
+
+    if (
+      payload.privacySetupComplete !== true &&
+      !profileRoute &&
+      !regularizationRoute
+    ) {
+      return jsonError(
+        request,
+        requestId,
+        "Conclua a regularização de privacidade para continuar.",
+        403,
+        "PRIVACY_SETUP_REQUIRED",
+      );
     }
+
+    const basePermission = permissionFromPath(
+      pathname.replace(/^\/api\//, "/"),
+    );
+
+    // Rotas sem permissão específica continuam exigindo sessão válida.
+    if (!basePermission) {
+      return withCors(NextResponse.next(), request, requestId);
+    }
+
+    const detalheCarregamento = /^\/api\/carregamentos\/[^/]+$/.test(pathname);
+
+    const action =
+      method === "POST"
+        ? "criar"
+        : method === "PATCH" && !detalheCarregamento
+          ? "editar"
+          : method === "DELETE"
+            ? "excluir"
+            : "visualizar";
+
+    const permission =
+      basePermission === "agenda.visualizar"
+        ? basePermission
+        : basePermission.replace(/\.visualizar$/, `.${action}`);
+
+    const role = String(payload.role || "USER");
+
+    if (!canAccess(role, payload.permissions, permission)) {
+      return jsonError(
+        request,
+        requestId,
+        "Você não tem permissão para acessar este recurso.",
+        403,
+      );
+    }
+
     return withCors(NextResponse.next(), request, requestId);
   } catch {
-    return withCors(NextResponse.json({ error: "Sessão inválida ou expirada." }, { status: 401 }), request, requestId);
+    return jsonError(
+      request,
+      requestId,
+      "Sessão inválida ou expirada.",
+      401,
+    );
   }
 }
 

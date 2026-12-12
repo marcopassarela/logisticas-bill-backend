@@ -8,6 +8,30 @@ export async function GET() {
   const sessionUser = await getCurrentUser();
   if (!sessionUser) return NextResponse.json({ error: "Não autorizado" }, { status: 401 });
 
+  const [account, privacyEvent, termsEvent] = await Promise.all([
+    prisma.user.findUnique({
+      where: { id: sessionUser.id },
+      select: { birthDate: true },
+    }),
+    prisma.privacyConsentEvent.findFirst({
+      where: { userId: sessionUser.id, type: "PRIVACY" },
+      orderBy: { createdAt: "desc" },
+      select: { action: true, version: true },
+    }),
+    prisma.privacyConsentEvent.findFirst({
+      where: { userId: sessionUser.id, type: "TERMS" },
+      orderBy: { createdAt: "desc" },
+      select: { action: true, version: true },
+    }),
+  ]);
+
+  const privacySetupComplete =
+    !!account?.birthDate &&
+    privacyEvent?.action === "ACKNOWLEDGED" &&
+    privacyEvent.version === "2.0" &&
+    termsEvent?.action === "ACCEPTED_EXPLICITLY" &&
+    termsEvent.version === "2.0";
+
   return NextResponse.json({
     id: sessionUser.id,
     username: sessionUser.username,
@@ -21,6 +45,8 @@ export async function GET() {
     lastSeenAt: sessionUser.lastSeenAt,
     lastLoginAt: sessionUser.lastLoginAt,
     lastLogoutAt: sessionUser.lastLogoutAt,
+    birthDate: account?.birthDate?.toISOString().slice(0, 10) ?? null,
+    privacySetupComplete,
   });
 }
 

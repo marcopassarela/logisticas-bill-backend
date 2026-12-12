@@ -16,12 +16,8 @@ export const maxDuration = 60;
 export async function GET(req: NextRequest) {
   const secret = process.env.CRON_SECRET || "";
   const auth = req.headers.get("authorization") || "";
-  const querySecret = req.nextUrl.searchParams.get("secret") || "";
 
-  const authorized =
-    (!!secret && auth === `Bearer ${secret}`) ||
-    (!!secret && querySecret === secret) ||
-    req.headers.get("x-vercel-cron") === "1";
+  const authorized = !!secret && auth === `Bearer ${secret}`;
 
   if (!authorized) {
     return NextResponse.json(

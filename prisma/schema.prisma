@@ -25,6 +25,7 @@ model User {
   lastSeenAt    DateTime?
   lastLoginAt   DateTime?
   lastLogoutAt  DateTime?
+  birthDate DateTime?
   createdAt     DateTime     @default(now())
   updatedAt     DateTime     @updatedAt
 
@@ -36,6 +37,7 @@ model User {
   lembretes           Lembrete[]
   pushSubscriptions   PushSubscription[]
   auditLogs           AuditLog[]
+  privacyConsentEvents PrivacyConsentEvent[]
   passwordResetTokens PasswordResetToken[]
   activationKeysTarget ActivationKey[]          @relation("ActivationKeyTargetUser")
   agendaWeeksCreated   AgendaWeek[]              @relation("AgendaWeekCreatedBy")
@@ -629,4 +631,17 @@ model AgendaExtra {
   entry AgendaEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
 
   @@index([entryId])
+}
+
+model PrivacyConsentEvent {
+  id        String   @id @default(cuid())
+  userId    String
+  type      String
+  action    String
+  version   String
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, type, createdAt])
+  @@index([type, createdAt])
 }
