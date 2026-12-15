@@ -598,6 +598,8 @@ model AgendaEntry {
   clientName         String
   budgetNumber       String?
   phone              String?
+
+  phoneSecondary String?
   locationLink       String?
   noComanda          Boolean  @default(false)
   comanda            String?
