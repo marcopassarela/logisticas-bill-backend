@@ -18,35 +18,68 @@ export type OperationalPoint = {
   entregue: boolean;
 };
 
+const NUM = "(-?\\d{1,3}\\.\\d+)";
+// A ordem importa: primeiro o PINO do local; "@lat,lng" é só o centro da tela.
+const URL_PATTERNS = [
+  new RegExp(`!3d${NUM}!4d${NUM}`),
+  new RegExp(`/(?:search|place|dir)/${NUM},[\\s+]*${NUM}`),
+  new RegExp(`[?&](?:q|query|ll|destination)=(?:loc:)?${NUM}[,\\s+]+${NUM}`),
+  new RegExp(`@${NUM},${NUM}`),
+];
+const PLAIN_PATTERN = /^(-?\d{1,3}(?:[.,]\d+)?)\s*[,;\s]\s*(-?\d{1,3}(?:[.,]\d+)?)$/;
+
+function safeDecode(value: string) {
+  try { return decodeURIComponent(value); } catch { return value; }
+}
+
 export function parseCoordinatesFromLocation(value: string | null | undefined) {
   if (!value) return null;
-  const input = value.trim();
-  const patterns = [
-    /@(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)/,
-    /[?&](?:q|query|ll)=(-?\d+(?:\.\d+)?)[,%20]+(-?\d+(?:\.\d+)?)/,
-    /^(-?\d+(?:[.,]\d+)?)\s*[,;\s]\s*(-?\d+(?:[.,]\d+)?)$/,
-  ];
-  for (const pattern of patterns) {
+  const input = safeDecode(value.trim());
+  for (const pattern of [...URL_PATTERNS, PLAIN_PATTERN]) {
     const match = input.match(pattern);
     if (!match) continue;
     const lat = Number(match[1].replace(",", "."));
     const lng = Number(match[2].replace(",", "."));
-    if (Number.isFinite(lat) && Number.isFinite(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) {
-      return { lat, lng };
-    }
+    if (Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180) return { lat, lng };
   }
   return null;
 }
 
+const GOOGLE_HOST = /(^|\.)(goo\.gl|google\.com|google\.com\.br)$/i;
+const resolvedCache = new Map<string, { lat: number; lng: number }>();
+
+/** Segue o link do Google Maps (inclusive o curto) até achar o pino. */
 export async function resolveCoordinatesFromLocation(value: string | null | undefined) {
   const direct = parseCoordinatesFromLocation(value);
-  if (direct || !value || !/^https?:\/\/(?:maps\.app\.goo\.gl|goo\.gl)\//i.test(value.trim())) return direct;
+  const input = value?.trim();
+  if (!input || !/^https?:\/\//i.test(input)) return direct;
+  // Link longo com o pino já resolve sem consultar a internet.
+  if (direct && /!3d|\/search\/|[?&](q|query)=/.test(input)) return direct;
+  const cached = resolvedCache.get(input);
+  if (cached) return cached;
+
+  let current = input;
+  let found = direct;
   try {
-    const response = await fetch(value.trim(), { method: "HEAD", redirect: "follow", signal: AbortSignal.timeout(5000) });
-    return parseCoordinatesFromLocation(response.url) ?? parseCoordinatesFromLocation(response.headers.get("location"));
-  } catch {
-    return null;
+    for (let hop = 0; hop < 6; hop++) {
+      if (!GOOGLE_HOST.test(new URL(current).hostname)) break;
+      const response = await fetch(current, { redirect: "manual", signal: AbortSignal.timeout(6000), headers: { "User-Agent": "Mozilla/5.0", "Accept-Language": "pt-BR" } });
+      const location = response.headers.get("location");
+      if (location) {
+        current = new URL(location, current).toString();
+        found = parseCoordinatesFromLocation(current) ?? found;
+        if (/!3d/.test(safeDecode(current))) break;
+        continue;
+      }
+      const pin = (await response.text()).match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/);
+      if (pin) found = { lat: Number(pin[1]), lng: Number(pin[2]) };
+      break;
+    }
+  } catch (error) {
+    console.error("Falha ao resolver link do mapa:", error);
   }
+  if (found) resolvedCache.set(input, found);
+  return found;
 }
 
 function dateKeyBrazil(date: Date) {

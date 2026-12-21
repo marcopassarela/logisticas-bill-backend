@@ -37,6 +37,9 @@ export async function PATCH(
   if (!user) {
     return NextResponse.json({ error: "Não autorizado" }, { status: 401 });
   }
+  if (user.role !== "ADMIN") {
+    return NextResponse.json({ error: "Somente o administrador pode editar rotas." }, { status: 403 });
+  }
 
   try {
     const { id } = await params;

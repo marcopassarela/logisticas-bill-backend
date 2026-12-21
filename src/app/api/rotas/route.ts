@@ -39,7 +39,6 @@ async function getMonitoramento(user: Awaited<ReturnType<typeof getCurrentUser>>
     const rota = carregamento.rota ?? (rotaId ? await prisma.rota.findUnique({ where: { id: rotaId }, select: { id: true, status: true, currentLat: true, currentLng: true, locationUpdatedAt: true, activeItemId: true } }) : null);
     const pontos = await Promise.all(carregamento.itens.map(async (item) => {
       const point = itemToOperationalPoint(item);
-      if (point.lat != null && point.lng != null) return point;
       const coordinates = await resolveCoordinatesFromLocation(item.mapaUrl) ?? await resolveCoordinatesFromLocation(item.mapaUrl2);
       return coordinates ? { ...point, lat: coordinates.lat, lng: coordinates.lng } : point;
     }));
@@ -57,7 +56,7 @@ export async function GET(req: NextRequest) {
   if (data && !/^\d{4}-\d{2}-\d{2}$/.test(data)) return NextResponse.json({ error: "Data inválida." }, { status: 400 });
   const where: Record<string, unknown> = {}; if (status) where.status = status;
   if (data) { const inicioDia = new Date(`${data}T03:00:00.000Z`); const fimDia = new Date(inicioDia); fimDia.setUTCDate(fimDia.getUTCDate() + 1); where.AND = [{ OR: [{ dataProgramada: data }, { dataProgramada: null, createdAt: { gte: inicioDia, lt: fimDia } }] }]; }
-  const isDriver = user.role !== "ADMIN" && user.role !== "MANAGER";
+  const isDriver = user.role !== "ADMIN";
   if (isDriver) {
     if (!user.funcionarioId) return NextResponse.json([]);
     const cargas = await prisma.carregamento.findMany({ where: { motoristaId: user.funcionarioId, data: { lte: new Date() }, status: { not: "CANCELADO" } }, select: { caminhaoId: true, data: true } });

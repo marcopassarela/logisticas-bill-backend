@@ -130,9 +130,13 @@ export async function proxy(request: NextRequest) {
         ? basePermission
         : basePermission.replace(/\.visualizar$/, `.${action}`);
 
+    // Motorista opera a própria rota (GPS e paradas) só com "visualizar".
+    // O dono da rota é conferido dentro de cada API.
+    const operacaoDaRota = request.method === "PATCH" && /^\/api\/rotas\/[^/]+\/(localizacao|pontos\/[^/]+)$/.test(pathname);
+
     const role = String(payload.role || "USER");
 
-    if (!canAccess(role, payload.permissions, permission)) {
+    if (!canAccess(role, payload.permissions, operacaoDaRota ? "rotas.visualizar" : permission)) {
       return jsonError(
         request,
         requestId,

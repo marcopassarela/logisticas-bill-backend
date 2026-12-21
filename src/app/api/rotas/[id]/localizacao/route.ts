@@ -14,7 +14,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   const { id } = await params;
   const rota = await prisma.rota.findUnique({ where: { id }, select: { id: true, carregamento: { select: { motoristaId: true } } } });
   if (!rota) return NextResponse.json({ error: "Rota não encontrada." }, { status: 404 });
-  const admin = user.role === "ADMIN" || user.role === "MANAGER";
+  const admin = user.role === "ADMIN";
   if (!admin && rota.carregamento?.motoristaId !== user.funcionarioId) return NextResponse.json({ error: "Você não pode compartilhar esta localização." }, { status: 403 });
   const updated = await prisma.rota.update({ where: { id }, data: { currentLat: parsed.data.lat, currentLng: parsed.data.lng, locationUpdatedAt: new Date() }, select: { currentLat: true, currentLng: true, locationUpdatedAt: true } });
   await publishDataChanged("rotas");
