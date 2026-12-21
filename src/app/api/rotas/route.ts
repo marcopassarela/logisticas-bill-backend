@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
 import { publishDataChanged } from "@/lib/realtime";
-import { ensureOperationalRoute, itemToOperationalPoint } from "@/lib/operational-routes";
+import { ensureOperationalRoute, itemToOperationalPoint, resolveCoordinatesFromLocation } from "@/lib/operational-routes";
 import { z } from "zod";
 
 const pontoSchema = z.object({ ordem: z.number().int().min(0), nome: z.string().optional().nullable(), lat: z.number(), lng: z.number(), endereco: z.string().optional().nullable() });
@@ -37,7 +37,13 @@ async function getMonitoramento(user: Awaited<ReturnType<typeof getCurrentUser>>
   for (const carregamento of carregamentos) {
     const rotaId = carregamento.rota?.id ?? await ensureOperationalRoute(carregamento.id);
     const rota = carregamento.rota ?? (rotaId ? await prisma.rota.findUnique({ where: { id: rotaId }, select: { id: true, status: true, currentLat: true, currentLng: true, locationUpdatedAt: true, activeItemId: true } }) : null);
-    result.push({ id: rota?.id ?? `carregamento-${carregamento.id}`, carregamentoId: carregamento.id, nome: `Rota ${carregamento.caminhao.placa}`, data: carregamento.data, origem: carregamento.origem, destino: carregamento.destino, status: rota?.status ?? "EM_ANDAMENTO", caminhao: carregamento.caminhao, motorista: carregamento.motorista, currentLat: rota?.currentLat ?? null, currentLng: rota?.currentLng ?? null, locationUpdatedAt: rota?.locationUpdatedAt ?? null, activeItemId: rota?.activeItemId ?? null, pontos: carregamento.itens.map(itemToOperationalPoint) });
+    const pontos = await Promise.all(carregamento.itens.map(async (item) => {
+      const point = itemToOperationalPoint(item);
+      if (point.lat != null && point.lng != null) return point;
+      const coordinates = await resolveCoordinatesFromLocation(item.mapaUrl) ?? await resolveCoordinatesFromLocation(item.mapaUrl2);
+      return coordinates ? { ...point, lat: coordinates.lat, lng: coordinates.lng } : point;
+    }));
+    result.push({ id: rota?.id ?? `carregamento-${carregamento.id}`, carregamentoId: carregamento.id, nome: `Rota ${carregamento.caminhao.placa}`, data: carregamento.data, origem: carregamento.origem, destino: carregamento.destino, status: rota?.status ?? "EM_ANDAMENTO", caminhao: carregamento.caminhao, motorista: carregamento.motorista, currentLat: rota?.currentLat ?? null, currentLng: rota?.currentLng ?? null, locationUpdatedAt: rota?.locationUpdatedAt ?? null, activeItemId: rota?.activeItemId ?? null, pontos });
   }
   return result;
 }

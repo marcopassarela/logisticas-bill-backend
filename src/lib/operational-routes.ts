@@ -38,6 +38,17 @@ export function parseCoordinatesFromLocation(value: string | null | undefined) {
   return null;
 }
 
+export async function resolveCoordinatesFromLocation(value: string | null | undefined) {
+  const direct = parseCoordinatesFromLocation(value);
+  if (direct || !value || !/^https?:\/\/(?:maps\.app\.goo\.gl|goo\.gl)\//i.test(value.trim())) return direct;
+  try {
+    const response = await fetch(value.trim(), { method: "HEAD", redirect: "follow", signal: AbortSignal.timeout(5000) });
+    return parseCoordinatesFromLocation(response.url) ?? parseCoordinatesFromLocation(response.headers.get("location"));
+  } catch {
+    return null;
+  }
+}
+
 function dateKeyBrazil(date: Date) {
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit",
