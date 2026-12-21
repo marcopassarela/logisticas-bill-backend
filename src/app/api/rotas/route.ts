@@ -18,7 +18,7 @@ async function getMonitoramento(user: Awaited<ReturnType<typeof getCurrentUser>>
   if (!user) return null;
   const isDriver = user.role !== "ADMIN";
   const where: Record<string, unknown> = {
-    status: carregamentoId ? { in: ["EM_ANDAMENTO", "EM_ROTA"] } : "EM_ROTA",
+    status: { in: ["EM_ANDAMENTO", "EM_ROTA"] },
     data: { lte: new Date() },
   };
   if (isDriver) where.motoristaId = user.funcionarioId || "__sem_motorista__";
