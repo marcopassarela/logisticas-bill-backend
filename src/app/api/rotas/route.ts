@@ -18,8 +18,14 @@ async function getMonitoramento(user: Awaited<ReturnType<typeof getCurrentUser>>
   if (!user) return null;
   const isDriver = user.role !== "ADMIN";
   const where: Record<string, unknown> = {
-    status: { in: ["EM_ANDAMENTO", "EM_ROTA"] },
-    data: { lte: new Date() },
+    // Mantém FINALIZADO/CANCELADO se ainda houver GPS recente (até 6h)
+    OR: [
+      { status: { in: ["EM_ANDAMENTO", "EM_ROTA"] }, data: { lte: new Date() } },
+      {
+        status: { in: ["FINALIZADO", "CANCELADO", "EM_ANDAMENTO", "EM_ROTA"] },
+        rota: { locationUpdatedAt: { gte: new Date(Date.now() - 6 * 60 * 60 * 1000) }, currentLat: { not: null } },
+      },
+    ],
   };
   if (isDriver) where.motoristaId = user.funcionarioId || "__sem_motorista__";
   if (carregamentoId) where.id = carregamentoId;

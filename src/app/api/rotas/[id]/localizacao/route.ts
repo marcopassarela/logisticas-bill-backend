@@ -47,20 +47,11 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     const updated = await prisma.rota.update({
       where: { id },
       data,
-      select: {
-        currentLat: true,
-        currentLng: true,
-        locationUpdatedAt: true,
-        currentSpeedKmh: true,
-      },
+      select: { currentLat: true, currentLng: true, locationUpdatedAt: true, currentSpeedKmh: true },
     });
     await publishDataChanged("rotas");
-    return NextResponse.json({
-      ...updated,
-      heading: parsed.data.heading ?? null,
-    });
+    return NextResponse.json({ ...updated, heading: parsed.data.heading ?? null });
   } catch {
-    // Coluna currentSpeedKmh ainda não existe: grava só lat/lng
     const updated = await prisma.rota.update({
       where: { id },
       data: {
