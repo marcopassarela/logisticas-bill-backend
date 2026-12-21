@@ -4,14 +4,6 @@ import { getCurrentUser } from "@/lib/auth";
 import { publishDataChanged } from "@/lib/realtime";
 import { z } from "zod";
 
-/**
- * Atualiza a posição do caminhão em rota.
- * - ADM pode atualizar qualquer rota.
- * - Motorista só a rota do seu carregamento (motoristaId === funcionarioId).
- * - speedKmh é opcional (enviado pelo app do motorista); hoje não persiste
- *   em coluna dedicada para evitar migration obrigatória — a telemetria de
- *   velocidade/rua é exibida em tempo real no cliente.
- */
 const schema = z.object({
   lat: z.number().min(-90).max(90),
   lng: z.number().min(-180).max(180),
@@ -39,26 +31,50 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     return NextResponse.json({ error: "Você não pode compartilhar esta localização." }, { status: 403 });
   }
 
-  const updated = await prisma.rota.update({
-    where: { id },
-    data: {
-      currentLat: parsed.data.lat,
-      currentLng: parsed.data.lng,
-      locationUpdatedAt: new Date(),
-    },
-    select: {
-      currentLat: true,
-      currentLng: true,
-      locationUpdatedAt: true,
-    },
-  });
+  const data: {
+    currentLat: number;
+    currentLng: number;
+    locationUpdatedAt: Date;
+    currentSpeedKmh?: number | null;
+  } = {
+    currentLat: parsed.data.lat,
+    currentLng: parsed.data.lng,
+    locationUpdatedAt: new Date(),
+  };
+  if (parsed.data.speedKmh != null) data.currentSpeedKmh = parsed.data.speedKmh;
 
-  await publishDataChanged("rotas");
-
-  return NextResponse.json({
-    ...updated,
-    // Ecoa telemetria para o cliente (sem persistir em coluna extra)
-    speedKmh: parsed.data.speedKmh ?? null,
-    heading: parsed.data.heading ?? null,
-  });
+  try {
+    const updated = await prisma.rota.update({
+      where: { id },
+      data,
+      select: {
+        currentLat: true,
+        currentLng: true,
+        locationUpdatedAt: true,
+        currentSpeedKmh: true,
+      },
+    });
+    await publishDataChanged("rotas");
+    return NextResponse.json({
+      ...updated,
+      heading: parsed.data.heading ?? null,
+    });
+  } catch {
+    // Coluna currentSpeedKmh ainda não existe: grava só lat/lng
+    const updated = await prisma.rota.update({
+      where: { id },
+      data: {
+        currentLat: parsed.data.lat,
+        currentLng: parsed.data.lng,
+        locationUpdatedAt: new Date(),
+      },
+      select: { currentLat: true, currentLng: true, locationUpdatedAt: true },
+    });
+    await publishDataChanged("rotas");
+    return NextResponse.json({
+      ...updated,
+      currentSpeedKmh: parsed.data.speedKmh ?? null,
+      heading: parsed.data.heading ?? null,
+    });
+  }
 }

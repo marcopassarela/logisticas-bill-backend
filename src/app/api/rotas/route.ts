@@ -30,19 +30,19 @@ async function getMonitoramento(user: Awaited<ReturnType<typeof getCurrentUser>>
       caminhao: { select: { id: true, placa: true, marca: true, modelo: true } },
       motorista: { select: { id: true, nome: true } },
       itens: { orderBy: { ordem: "asc" }, select: { id: true, ordem: true, clienteNome: true, clienteCidade: true, clienteBairro: true, mapaUrl: true, mapaUrl2: true, rotaStatus: true, rotaIniciadaEm: true, rotaCanceladaEm: true, rotaConcluidaEm: true, rotaEtaMin: true, entregue: true } },
-      rota: { select: { id: true, status: true, currentLat: true, currentLng: true, locationUpdatedAt: true, activeItemId: true } },
+      rota: { select: { id: true, status: true, currentLat: true, currentLng: true, currentSpeedKmh: true, locationUpdatedAt: true, activeItemId: true } },
     },
   });
   const result = [];
   for (const carregamento of carregamentos) {
     const rotaId = carregamento.rota?.id ?? await ensureOperationalRoute(carregamento.id);
-    const rota = carregamento.rota ?? (rotaId ? await prisma.rota.findUnique({ where: { id: rotaId }, select: { id: true, status: true, currentLat: true, currentLng: true, locationUpdatedAt: true, activeItemId: true } }) : null);
+    const rota = carregamento.rota ?? (rotaId ? await prisma.rota.findUnique({ where: { id: rotaId }, select: { id: true, status: true, currentLat: true, currentLng: true, currentSpeedKmh: true, locationUpdatedAt: true, activeItemId: true } }) : null);
     const pontos = await Promise.all(carregamento.itens.map(async (item) => {
       const point = itemToOperationalPoint(item);
       const coordinates = await resolveCoordinatesFromLocation(item.mapaUrl) ?? await resolveCoordinatesFromLocation(item.mapaUrl2);
       return coordinates ? { ...point, lat: coordinates.lat, lng: coordinates.lng } : point;
     }));
-    result.push({ id: rota?.id ?? `carregamento-${carregamento.id}`, carregamentoId: carregamento.id, nome: `Rota ${carregamento.caminhao.placa}`, data: carregamento.data, origem: carregamento.origem, destino: carregamento.destino, status: rota?.status ?? "EM_ANDAMENTO", caminhao: carregamento.caminhao, motorista: carregamento.motorista, currentLat: rota?.currentLat ?? null, currentLng: rota?.currentLng ?? null, locationUpdatedAt: rota?.locationUpdatedAt ?? null, activeItemId: rota?.activeItemId ?? null, pontos });
+    result.push({ id: rota?.id ?? `carregamento-${carregamento.id}`, carregamentoId: carregamento.id, nome: `Rota ${carregamento.caminhao.placa}`, data: carregamento.data, origem: carregamento.origem, destino: carregamento.destino, status: rota?.status ?? "EM_ANDAMENTO", caminhao: carregamento.caminhao, motorista: carregamento.motorista, currentLat: rota?.currentLat ?? null, currentLng: rota?.currentLng ?? null, currentSpeedKmh: (rota as { currentSpeedKmh?: number | null })?.currentSpeedKmh ?? null, locationUpdatedAt: rota?.locationUpdatedAt ?? null, activeItemId: rota?.activeItemId ?? null, pontos });
   }
   return result;
 }
