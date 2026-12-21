@@ -16,8 +16,11 @@ function dateKeyBrazil(date: Date) {
 
 async function getMonitoramento(user: Awaited<ReturnType<typeof getCurrentUser>>, carregamentoId: string | null) {
   if (!user) return null;
-  const isDriver = user.role !== "ADMIN" && user.role !== "MANAGER";
-  const where: Record<string, unknown> = { status: "EM_ROTA", data: { lte: new Date() } };
+  const isDriver = user.role !== "ADMIN";
+  const where: Record<string, unknown> = {
+    status: carregamentoId ? { in: ["EM_ANDAMENTO", "EM_ROTA"] } : "EM_ROTA",
+    data: { lte: new Date() },
+  };
   if (isDriver) where.motoristaId = user.funcionarioId || "__sem_motorista__";
   if (carregamentoId) where.id = carregamentoId;
   const carregamentos = await prisma.carregamento.findMany({
