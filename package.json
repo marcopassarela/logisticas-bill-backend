@@ -10,6 +10,7 @@
     "lint": "eslint .",
     "db:generate": "prisma generate",
     "db:setup": "tsx scripts/turso-setup.ts",
+    "db:migrate:rotas": "tsx scripts/turso-rotas-monitoramento.ts",
     "db:seed": "tsx prisma/seed.ts"
   },
   "dependencies": {
