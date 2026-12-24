@@ -303,7 +303,6 @@ model Rota {
   carregamento   Carregamento? @relation(fields: [carregamentoId], references: [id], onDelete: Cascade)
   currentLat     Float?
   currentLng     Float?
-  currentSpeedKmh Float?
   locationUpdatedAt DateTime?
   activeItemId   String?
   status         StatusRota @default(PLANEJADA)

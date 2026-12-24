@@ -18,14 +18,8 @@ async function getMonitoramento(user: Awaited<ReturnType<typeof getCurrentUser>>
   if (!user) return null;
   const isDriver = user.role !== "ADMIN";
   const where: Record<string, unknown> = {
-    // Mantém FINALIZADO/CANCELADO se ainda houver GPS recente (até 6h)
-    OR: [
-      { status: { in: ["EM_ANDAMENTO", "EM_ROTA"] }, data: { lte: new Date() } },
-      {
-        status: { in: ["FINALIZADO", "CANCELADO", "EM_ANDAMENTO", "EM_ROTA"] },
-        rota: { locationUpdatedAt: { gte: new Date(Date.now() - 6 * 60 * 60 * 1000) }, currentLat: { not: null } },
-      },
-    ],
+    status: { in: ["EM_ANDAMENTO", "EM_ROTA"] },
+    data: { lte: new Date() },
   };
   if (isDriver) where.motoristaId = user.funcionarioId || "__sem_motorista__";
   if (carregamentoId) where.id = carregamentoId;
@@ -35,20 +29,21 @@ async function getMonitoramento(user: Awaited<ReturnType<typeof getCurrentUser>>
       id: true, data: true, origem: true, destino: true, status: true,
       caminhao: { select: { id: true, placa: true, marca: true, modelo: true } },
       motorista: { select: { id: true, nome: true } },
-      itens: { orderBy: { ordem: "asc" }, select: { id: true, ordem: true, clienteNome: true, clienteCidade: true, clienteBairro: true, mapaUrl: true, mapaUrl2: true, rotaStatus: true, rotaIniciadaEm: true, rotaCanceladaEm: true, rotaConcluidaEm: true, rotaEtaMin: true, entregue: true } },
-      rota: { select: { id: true, status: true, currentLat: true, currentLng: true, currentSpeedKmh: true, locationUpdatedAt: true, activeItemId: true } },
+      itens: { orderBy: { ordem: "asc" }, select: { id: true, ordem: true, clienteNome: true, clienteTelefone: true, clienteCidade: true, clienteBairro: true, descricaoLivre: true, ordemServico: true, mapaUrl: true, mapaUrl2: true, rotaStatus: true, rotaIniciadaEm: true, rotaCanceladaEm: true, rotaConcluidaEm: true, rotaEtaMin: true, entregue: true, adicionais: { orderBy: { ordem: "asc" }, select: { id: true, descricao: true } } } },
+      rota: { select: { id: true, status: true, currentLat: true, currentLng: true, locationUpdatedAt: true, activeItemId: true } },
     },
   });
   const result = [];
   for (const carregamento of carregamentos) {
     const rotaId = carregamento.rota?.id ?? await ensureOperationalRoute(carregamento.id);
-    const rota = carregamento.rota ?? (rotaId ? await prisma.rota.findUnique({ where: { id: rotaId }, select: { id: true, status: true, currentLat: true, currentLng: true, currentSpeedKmh: true, locationUpdatedAt: true, activeItemId: true } }) : null);
+    const rota = carregamento.rota ?? (rotaId ? await prisma.rota.findUnique({ where: { id: rotaId }, select: { id: true, status: true, currentLat: true, currentLng: true, locationUpdatedAt: true, activeItemId: true } }) : null);
     const pontos = await Promise.all(carregamento.itens.map(async (item) => {
       const point = itemToOperationalPoint(item);
+      if (point.lat != null && point.lng != null) return point;
       const coordinates = await resolveCoordinatesFromLocation(item.mapaUrl) ?? await resolveCoordinatesFromLocation(item.mapaUrl2);
       return coordinates ? { ...point, lat: coordinates.lat, lng: coordinates.lng } : point;
     }));
-    result.push({ id: rota?.id ?? `carregamento-${carregamento.id}`, carregamentoId: carregamento.id, nome: `Rota ${carregamento.caminhao.placa}`, data: carregamento.data, origem: carregamento.origem, destino: carregamento.destino, status: rota?.status ?? "EM_ANDAMENTO", caminhao: carregamento.caminhao, motorista: carregamento.motorista, currentLat: rota?.currentLat ?? null, currentLng: rota?.currentLng ?? null, currentSpeedKmh: (rota as { currentSpeedKmh?: number | null })?.currentSpeedKmh ?? null, locationUpdatedAt: rota?.locationUpdatedAt ?? null, activeItemId: rota?.activeItemId ?? null, pontos });
+    result.push({ id: rota?.id ?? `carregamento-${carregamento.id}`, carregamentoId: carregamento.id, nome: `Rota ${carregamento.caminhao.placa}`, data: carregamento.data, origem: carregamento.origem, destino: carregamento.destino, status: rota?.status ?? "EM_ANDAMENTO", caminhao: carregamento.caminhao, motorista: carregamento.motorista, currentLat: rota?.currentLat ?? null, currentLng: rota?.currentLng ?? null, locationUpdatedAt: rota?.locationUpdatedAt ?? null, activeItemId: rota?.activeItemId ?? null, pontos });
   }
   return result;
 }
@@ -62,7 +57,7 @@ export async function GET(req: NextRequest) {
   if (data && !/^\d{4}-\d{2}-\d{2}$/.test(data)) return NextResponse.json({ error: "Data inválida." }, { status: 400 });
   const where: Record<string, unknown> = {}; if (status) where.status = status;
   if (data) { const inicioDia = new Date(`${data}T03:00:00.000Z`); const fimDia = new Date(inicioDia); fimDia.setUTCDate(fimDia.getUTCDate() + 1); where.AND = [{ OR: [{ dataProgramada: data }, { dataProgramada: null, createdAt: { gte: inicioDia, lt: fimDia } }] }]; }
-  const isDriver = user.role !== "ADMIN";
+  const isDriver = user.role !== "ADMIN" && user.role !== "MANAGER";
   if (isDriver) {
     if (!user.funcionarioId) return NextResponse.json([]);
     const cargas = await prisma.carregamento.findMany({ where: { motoristaId: user.funcionarioId, data: { lte: new Date() }, status: { not: "CANCELADO" } }, select: { caminhaoId: true, data: true } });
