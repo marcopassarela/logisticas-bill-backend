@@ -209,7 +209,7 @@ model CarregamentoItem {
   mapaUrl              String?
   mapaUrl2             String?
   notaFiscalNome       String?
-  notaFiscalData       Bytes? // legado: serÃ¡ esvaziado apÃ³s migraÃ§Ã£o para o Blob
+  notaFiscalData       Bytes? // legado: será esvaziado após migração para o Blob
   notaFiscalPath       String?
   notaFiscalDisponivel Boolean                @default(false)
   rotaStatus           StatusRotaPonto        @default(PENDENTE)
